@@ -2,3 +2,5 @@
 # Never put a Firebase Admin/service-account key in this app.
 apiBaseUrl=https://your-spring-boot-api.example.com
 firebaseApiKey=YOUR_FIREBASE_WEB_API_KEY
+# Used only by the "local" build type (emulator -> this computer). Defaults to http://10.0.2.2:8080
+localApiBaseUrl=http://10.0.2.2:8080

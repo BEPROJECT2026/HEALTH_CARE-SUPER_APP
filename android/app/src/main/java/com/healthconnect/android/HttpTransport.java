@@ -1,13 +1,15 @@
 package com.healthconnect.android;
 
 import java.io.*;
+import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.Map;
-import javax.net.ssl.HttpsURLConnection;
 
 /** HTTPS byte transport, independent of Android/JSON so its wire contract is testable on the JDK. */
 final class HttpTransport {
-    interface Connections { HttpsURLConnection open(URL url) throws IOException; }
+    interface Connections { HttpURLConnection open(URL url) throws IOException; }
+    /** Set from BuildConfig.LOCAL_HTTP by the Android layer; false everywhere else. */
+    static volatile boolean allowLocalHttp = false;
     static class Failure extends IOException {
         final int status;
         Failure(int status) { super(message(status)); this.status = status; }
@@ -16,15 +18,15 @@ final class HttpTransport {
     private HttpTransport() {}
 
     static byte[] send(String url, String method, byte[] body, String mime, Map<String, String> headers, int max) throws Exception {
-        return send(url, method, body, mime, headers, max, value -> (HttpsURLConnection) value.openConnection());
+        return send(url, method, body, mime, headers, max, value -> (HttpURLConnection) value.openConnection());
     }
 
     static byte[] send(String url, String method, byte[] body, String mime, Map<String, String> headers,
                        int max, Connections connections) throws Exception {
-        Rules.apiEndpoint(url);
+        Rules.apiEndpoint(url, allowLocalHttp);
         Rules.require(max > 0 && max <= VaultCipher.MAX_PLAINTEXT, "Invalid response size limit.");
         Rules.require(java.util.Arrays.asList("GET", "POST", "PATCH", "DELETE").contains(method), "Unsupported HTTP method.");
-        HttpsURLConnection connection = connections.open(new URL(url));
+        HttpURLConnection connection = connections.open(new URL(url));
         try {
             connection.setConnectTimeout(12_000);
             connection.setReadTimeout(18_000);

@@ -1,0 +1,42 @@
+# Local development stack: PostgreSQL 15 + the backend.
+# Credentials come from .env (copy .env.example). Nothing here is suitable for production.
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: healthcare-postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-healthcare_db}
+      POSTGRES_USER: ${POSTGRES_USER:-healthcare}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  backend:
+    build: .
+    profiles: ["app"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      DATABASE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-healthcare_db}
+      DATABASE_USERNAME: ${POSTGRES_USER:-healthcare}
+      DATABASE_PASSWORD: ${POSTGRES_PASSWORD}
+      APP_STORAGE_LOCAL_PATH: /var/lib/healthconnect/files
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - backend-files:/var/lib/healthconnect/files
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+  backend-files:

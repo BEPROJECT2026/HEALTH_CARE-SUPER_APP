@@ -54,16 +54,29 @@ public final class Rules {
         boolean png = "image/png".equals(mime) && prefix.length >= 8 && Arrays.equals(Arrays.copyOf(prefix,8), new byte[]{(byte)137,80,78,71,13,10,26,10});
         require(pdf || jpg || png, "The file content must match PDF, JPG or PNG.");
     }
-    public static void apiBase(String base) {
-        apiEndpoint(base);
+    public static void apiBase(String base) { apiBase(base, false); }
+    /** {@code localHttp} is true only in the "local" build type, for a backend on the developer's own machine. */
+    public static void apiBase(String base, boolean localHttp) {
+        apiEndpoint(base, localHttp);
         require(URI.create(base).getRawQuery() == null, "Configure an HTTPS API base URL without a query.");
     }
-    public static void apiEndpoint(String value) {
+    public static void apiEndpoint(String value) { apiEndpoint(value, false); }
+    public static void apiEndpoint(String value, boolean localHttp) {
         require(value != null && !value.isEmpty(), "Configure a valid HTTPS endpoint.");
         URI uri = URI.create(value);
+        if (localHttp && "http".equals(uri.getScheme()) && isLocalDevHost(uri.getHost())) {
+            require(uri.getUserInfo() == null && uri.getRawFragment() == null
+                && (uri.getPort() == -1 || uri.getPort() > 0 && uri.getPort() <= 65535),
+                "Configure a valid local endpoint without credentials or a fragment.");
+            return;
+        }
         require("https".equals(uri.getScheme()) && uri.getHost() != null && uri.getUserInfo() == null
             && uri.getRawFragment() == null && (uri.getPort() == -1 || uri.getPort() > 0 && uri.getPort() <= 65535),
             "Configure a valid HTTPS endpoint without credentials or a fragment.");
+    }
+    /** Emulator alias for the host machine, and loopback (for adb reverse). Never a LAN or public host. */
+    static boolean isLocalDevHost(String host) {
+        return "10.0.2.2".equals(host) || "localhost".equals(host) || "127.0.0.1".equals(host);
     }
     public static String nfcToken(String value) {
         require(value != null && value.matches("HCNFC1:[A-Za-z0-9_-]{32,128}"), "This is not a supported HealthConnect Android demo card.");

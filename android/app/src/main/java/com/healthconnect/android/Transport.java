@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
 final class Transport {
+    static { HttpTransport.allowLocalHttp = BuildConfig.LOCAL_HTTP; }
     static class Failure extends IOException { final int status; Failure(int status,String message){super(message);this.status=status;} }
     static byte[] send(String url,String method,byte[] body,String mime,Map<String,String> headers,int max) throws Exception {
         try { return HttpTransport.send(url,method,body,mime,headers,max); }

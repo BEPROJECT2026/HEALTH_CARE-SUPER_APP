@@ -1,0 +1,38 @@
+name: Backend checks
+
+on:
+  push:
+    paths: ['healthcare-backend/**', '.github/workflows/backend.yml']
+  pull_request:
+    paths: ['healthcare-backend/**', '.github/workflows/backend.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: healthcare-backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Unit, MockMvc and Testcontainers PostgreSQL tests
+        run: mvn -B verify
+      - name: Fail if PostgreSQL tests were skipped
+        # Testcontainers tests skip without Docker; CI has Docker, so a skip here is a failure.
+        run: |
+          test -f target/surefire-reports/TEST-com.healthcare.migration.MigrationIntegrationTest.xml
+          ! grep -q 'skipped="[1-9]' target/surefire-reports/TEST-com.healthcare.migration.MigrationIntegrationTest.xml
+      - name: Build container image
+        run: docker build -t healthconnect-backend:ci .
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: backend-test-reports
+          path: healthcare-backend/target/surefire-reports

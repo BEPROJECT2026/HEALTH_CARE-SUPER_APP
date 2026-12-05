@@ -44,7 +44,7 @@ final class Session {
         return Json.parse(new String(raw,StandardCharsets.UTF_8));
     }
     static Session login(String email,String password,boolean register,SecureStore store,boolean remember,long generation) throws Exception {
-        Rules.require(!BuildConfig.DEMO_MODE,"Use a sample account in this build."); Rules.apiBase(BuildConfig.API_BASE_URL);
+        Rules.require(!BuildConfig.DEMO_MODE,"Use a sample account in this build."); Rules.apiBase(BuildConfig.API_BASE_URL, BuildConfig.LOCAL_HTTP);
         Rules.require(BuildConfig.FIREBASE_API_KEY.startsWith("AIza"),"Configure your Firebase web API key before using live authentication.");
         JSONObject auth=(JSONObject)Transport.json("https://identitytoolkit.googleapis.com/v1/accounts:"+(register?"signUp":"signInWithPassword")+"?key="+Transport.segment(BuildConfig.FIREBASE_API_KEY),"POST",Json.object("email",email.trim(),"password",password,"returnSecureToken",true),Json.map());
         return verified(auth,store,remember,generation);

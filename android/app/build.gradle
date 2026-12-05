@@ -14,6 +14,7 @@ android {
         versionName '0.7.0'
         buildConfigField 'String', 'API_BASE_URL', quote(cfg.getProperty('apiBaseUrl', ''))
         buildConfigField 'String', 'FIREBASE_API_KEY', quote(cfg.getProperty('firebaseApiKey', ''))
+        buildConfigField 'boolean', 'LOCAL_HTTP', 'false'
     }
     buildFeatures { buildConfig true }
     buildTypes {
@@ -21,6 +22,17 @@ android {
             applicationIdSuffix '.phase7demo'
             versionNameSuffix '-demo'
             buildConfigField 'boolean', 'DEMO_MODE', 'true'
+        }
+        // Live API against a backend on this computer: http://10.0.2.2:8080 from the emulator.
+        // Plain HTTP is allowed only to 10.0.2.2/localhost/127.0.0.1, and only in this build type.
+        local {
+            initWith debug
+            applicationIdSuffix '.local'
+            versionNameSuffix '-local'
+            matchingFallbacks = ['debug']
+            buildConfigField 'boolean', 'DEMO_MODE', 'false'
+            buildConfigField 'boolean', 'LOCAL_HTTP', 'true'
+            buildConfigField 'String', 'API_BASE_URL', quote(cfg.getProperty('localApiBaseUrl', 'http://10.0.2.2:8080'))
         }
         release {
             minifyEnabled false
