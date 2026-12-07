@@ -43,7 +43,7 @@ export function filterDoctors(doctors: Doctor[], filter?: DoctorFilter): Doctor[
     if (query && ![doctor.name, doctor.specialization, doctor.location, doctor.hospitalAffiliation].some(value => value.toLowerCase().includes(query))) return false;
     if (specialization && specialization !== 'all' && doctor.specialization.toLowerCase() !== (specialtyAliases[specialization] ?? specialization)) return false;
     if (filter?.consultationType && !doctor.consultationTypes.includes(filter.consultationType)) return false;
-    if (filter?.minRating && doctor.rating < filter.minRating) return false;
+    if (filter?.minRating && (doctor.rating ?? 0) < filter.minRating) return false;
     if (filter?.maxFee !== undefined && doctor.consultationFee > filter.maxFee) return false;
     if (filter?.experienceYears && doctor.experienceYears < filter.experienceYears) return false;
     return true;

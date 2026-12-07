@@ -4,6 +4,7 @@ import { Hospital } from '../../types';
 import { Card } from '../common/Card';
 import { Button } from '../common/Button';
 import { Badge } from '../common/Badge';
+import { distanceLabel, isNum } from '../../lib/display';
 
 export interface HospitalCardProps {
   hospital: Hospital;
@@ -11,6 +12,7 @@ export interface HospitalCardProps {
 }
 
 export const HospitalCard: React.FC<HospitalCardProps> = ({ hospital, onCallEmergency }) => {
+  const beds = hospital.bedAvailability;
   return (
     <Card className="hover:border-slate-300 transition-all space-y-4">
       <div className="flex items-start justify-between gap-3">
@@ -18,7 +20,7 @@ export const HospitalCard: React.FC<HospitalCardProps> = ({ hospital, onCallEmer
           <div className="flex items-center gap-2">
             <span className="flex items-center gap-1 text-xs font-bold text-teal-700 bg-teal-50 px-2 py-0.5 rounded">
               <MapPin className="w-3 h-3 text-teal-600" />
-              {hospital.distanceKm} km away
+              {distanceLabel(hospital.distanceKm)}
             </span>
             {hospital.hasEmergency && (
               <span className="flex items-center gap-1 text-xs font-bold text-rose-700 bg-rose-50 px-2 py-0.5 rounded">
@@ -31,38 +33,46 @@ export const HospitalCard: React.FC<HospitalCardProps> = ({ hospital, onCallEmer
           <p className="text-xs text-slate-500 mt-0.5">{hospital.address}</p>
         </div>
 
-        <div className="flex items-center gap-1 text-xs font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded shrink-0">
-          <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
-          <span>{hospital.rating}</span>
-        </div>
+        {isNum(hospital.rating) && (
+          <div className="flex items-center gap-1 text-xs font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded shrink-0">
+            <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
+            <span>{hospital.rating}</span>
+          </div>
+        )}
       </div>
 
       {/* Real-time Bed Availability Grid */}
+      {beds ? (
       <div className="grid grid-cols-3 gap-2 bg-slate-50 p-3 rounded-xl border border-slate-100 text-center">
         <div className="p-1.5 bg-white rounded-lg border border-slate-200/70">
           <span className="text-[10px] uppercase font-bold text-slate-400 block">ICU Beds</span>
           <span className="text-sm font-extrabold text-slate-900">
-            {hospital.bedAvailability.icuAvailable}
+            {beds.icuAvailable}
           </span>
-          <span className="text-[10px] text-slate-400">/{hospital.bedAvailability.icuTotal}</span>
+          <span className="text-[10px] text-slate-400">/{beds.icuTotal}</span>
         </div>
 
         <div className="p-1.5 bg-white rounded-lg border border-slate-200/70">
           <span className="text-[10px] uppercase font-bold text-slate-400 block">Emergency</span>
           <span className="text-sm font-extrabold text-rose-600">
-            {hospital.bedAvailability.emergencyAvailable}
+            {beds.emergencyAvailable}
           </span>
-          <span className="text-[10px] text-slate-400">/{hospital.bedAvailability.emergencyTotal}</span>
+          <span className="text-[10px] text-slate-400">/{beds.emergencyTotal}</span>
         </div>
 
         <div className="p-1.5 bg-white rounded-lg border border-slate-200/70">
           <span className="text-[10px] uppercase font-bold text-slate-400 block">General</span>
           <span className="text-sm font-extrabold text-slate-900">
-            {hospital.bedAvailability.generalAvailable}
+            {beds.generalAvailable}
           </span>
-          <span className="text-[10px] text-slate-400">/{hospital.bedAvailability.generalTotal}</span>
+          <span className="text-[10px] text-slate-400">/{beds.generalTotal}</span>
         </div>
       </div>
+      ) : (
+        <p className="bg-slate-50 p-3 rounded-xl border border-slate-100 text-xs text-slate-500 flex items-center gap-2">
+          <Bed className="w-4 h-4 text-slate-400" /> Bed counts not reported yet. Call the hospital to confirm availability.
+        </p>
+      )}
 
       {/* Specializations */}
       <div className="flex flex-wrap items-center gap-1.5">

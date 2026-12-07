@@ -11,6 +11,20 @@ import {
 } from '../types';
 import { mockMedicines } from '../data/mockData';
 
+// The live API sends null for a medicine with no discount or picture; the pages expect a number or nothing.
+export function normalizeMedicine(raw: Medicine): Medicine {
+  const price = Number(raw?.price);
+  const discount = raw?.discountPrice == null ? undefined : Number(raw.discountPrice);
+  return {
+    ...raw,
+    price: Number.isFinite(price) ? price : 0,
+    discountPrice: discount !== undefined && Number.isFinite(discount) && discount < price ? discount : undefined,
+    imageUrl: typeof raw?.imageUrl === 'string' ? raw.imageUrl : '',
+    genericName: raw?.genericName ?? '',
+    description: raw?.description ?? '',
+  };
+}
+
 export const pharmacyApi = {
   getMedicines: async (
     categoryOrFilter?: string | { category?: string; search?: string; query?: string },
@@ -29,7 +43,7 @@ export const pharmacyApi = {
       q = query;
     }
 
-    return executeWithFallback(
+    const response = await executeWithFallback(
       () => apiClient.get('/api/v1/pharmacy/medicines', { params: { category: cat, query: q } }),
       () => {
         let list = [...mockMedicines];
@@ -49,10 +63,11 @@ export const pharmacyApi = {
       },
       'Medicines retrieved'
     );
+    return { ...response, data: Array.isArray(response?.data) ? response.data.map(normalizeMedicine) : [] };
   },
 
   getMedicineById: async (id: string): Promise<ApiResponse<Medicine>> => {
-    return executeWithFallback(
+    const response = await executeWithFallback(
       () => apiClient.get(`/api/v1/pharmacy/medicines/${id}`),
       () => {
         const found = mockMedicines.find((m) => m.id === id);
@@ -61,6 +76,7 @@ export const pharmacyApi = {
       },
       'Medicine details retrieved'
     );
+    return response?.data ? { ...response, data: normalizeMedicine(response.data) } : response;
   },
 
   getOrders: async (): Promise<ApiResponse<PharmacyOrder[]>> => {

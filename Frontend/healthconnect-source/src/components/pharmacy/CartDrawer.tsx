@@ -72,7 +72,7 @@ export const CartDrawer: React.FC = () => {
                     <h4 className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate transition-colors">{medicine.name}</h4>
                     <p className="text-[11px] text-slate-500 dark:text-slate-400 transition-colors">{medicine.strength}</p>
                     <span className="text-xs font-extrabold text-slate-800 dark:text-slate-200 transition-colors">
-                      ${(medicine.discountPrice ?? medicine.price).toFixed(2)}
+                      ${(medicine.discountPrice ?? medicine.price ?? 0).toFixed(2)}
                     </span>
                   </div>
 

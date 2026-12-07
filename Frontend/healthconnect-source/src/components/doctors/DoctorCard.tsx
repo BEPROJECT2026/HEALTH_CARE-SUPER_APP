@@ -1,5 +1,6 @@
 import React from 'react';
 import { Star, MapPin, Calendar, Clock, Video, Building2 } from 'lucide-react';
+import { ratingLabel } from '../../lib/display';
 import { Doctor } from '../../types';
 import { Card } from '../common/Card';
 import { Button } from '../common/Button';
@@ -33,7 +34,7 @@ export const DoctorCard: React.FC<DoctorCardProps> = ({
               </span>
               <div className="flex items-center gap-1 text-xs font-bold text-amber-700 dark:text-amber-500 bg-amber-50 dark:bg-amber-900/20 px-2 py-0.5 rounded-md transition-colors">
                 <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500 dark:text-amber-400" />
-                <span>{doctor.rating}</span>
+                <span>{ratingLabel(doctor.rating)}</span>
                 <span className="text-slate-400 dark:text-slate-500 font-normal">({doctor.reviewCount})</span>
               </div>
             </div>

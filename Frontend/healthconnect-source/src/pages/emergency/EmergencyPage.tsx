@@ -10,6 +10,11 @@ import { Card } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
 import { Modal } from '../../components/common/Modal';
 import { ErrorState } from '../../components/common/ErrorState';
+import { LocationMap } from '../../components/emergency/LocationMap';
+import { hasCoordinates as validCoordinates } from '../../lib/googleMaps';
+
+const hasCoordinates = (r: { latitude?: number | null; longitude?: number | null }) =>
+  r.latitude != null && r.longitude != null && validCoordinates({ latitude: Number(r.latitude), longitude: Number(r.longitude) });
 
 export function EmergencyPage() {
   const { user } = useAuth();
@@ -52,8 +57,15 @@ export function EmergencyPage() {
       <div className="grid sm:grid-cols-2 gap-5 text-sm">
         <div><p className="text-slate-500">Request type</p><p className="font-semibold mt-1">{request.emergencyType}</p><p className="text-xs text-slate-500 mt-2">{new Date(request.createdAt).toLocaleString()}</p></div>
         <div><p className="text-slate-500 flex items-center gap-1"><MapPin className="w-4 h-4" />Saved location · {request.locationSource ?? 'not specified'}</p><p className="font-semibold mt-1 break-words">{request.address}</p>
-          {request.latitude !== undefined && request.longitude !== undefined && <p className="text-xs mt-2">{request.latitude.toFixed(5)}, {request.longitude.toFixed(5)} · accuracy about {Math.round(request.accuracyMeters ?? 0)} m{request.locationCapturedAt && ' · captured ' + new Date(request.locationCapturedAt).toLocaleTimeString()}</p>}</div>
+          {hasCoordinates(request) && <p className="text-xs mt-2">{Number(request.latitude).toFixed(5)}, {Number(request.longitude).toFixed(5)} · accuracy about {Math.round(Number(request.accuracyMeters ?? 0))} m{request.locationCapturedAt && ' · captured ' + new Date(request.locationCapturedAt).toLocaleTimeString()}</p>}</div>
       </div>
+      <LocationMap
+        latitude={hasCoordinates(request) ? Number(request.latitude) : undefined}
+        longitude={hasCoordinates(request) ? Number(request.longitude) : undefined}
+        address={request.address}
+        label="Saved SOS location"
+        height={260}
+      />
       <p className="text-sm text-slate-500">{isDemoMode ? 'Awaiting a real service integration. This demo does not progress to dispatched or arrived.' : 'Status is the last server response. Refresh to retrieve changes.'}</p>
       <div className="flex flex-wrap gap-3"><Button variant="outline" disabled={busy} onClick={() => user && restore(user.id)}>Refresh status</Button>
         {request.status === 'PENDING' && <Button variant="danger" disabled={busy} onClick={() => setConfirmCancel(true)}>Cancel request</Button>}</div>

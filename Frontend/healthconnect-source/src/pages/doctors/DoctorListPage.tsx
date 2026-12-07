@@ -64,7 +64,7 @@ export const DoctorListPage: React.FC = () => {
   });
 
   const doctors = [...(response?.data || [])].sort((a, b) => {
-    if (sortBy === 'rating') return b.rating - a.rating;
+    if (sortBy === 'rating') return (b.rating ?? -1) - (a.rating ?? -1);
     if (sortBy === 'experience') return b.experienceYears - a.experienceYears;
     if (sortBy === 'fee') return a.consultationFee - b.consultationFee;
     return 0;
@@ -80,6 +80,7 @@ export const DoctorListPage: React.FC = () => {
     }) => appointmentApi.bookAppointment(variables),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['appointments'] });
+      queryClient.invalidateQueries({ queryKey: ['notifications'] });
       setBookingSuccess(true);
       setTimeout(() => {
         setBookingSuccess(false);

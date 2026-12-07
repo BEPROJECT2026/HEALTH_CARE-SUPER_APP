@@ -4,6 +4,7 @@ import { demoStorageKey } from '../lib/demo';
 import { apiClient, executeWithFallback } from './axios';
 import { ApiResponse, Appointment, CreateAppointmentRequest } from '../types';
 import { mockAppointments, mockDoctors } from '../data/mockData';
+import { readEmergencyState, saveEmergencyState } from '../lib/emergencyDemo';
 
 const APPOINTMENTS_STORAGE_KEY = 'hc_user_appointments';
 
@@ -91,6 +92,17 @@ export const appointmentApi = {
         };
         const updated = [newApt, ...current];
         saveStoredAppointments(updated);
+        // Same notification the backend sends after a booking, so the demo inbox can offer "Cancel appointment".
+        const inbox = readEmergencyState();
+        saveEmergencyState({ ...inbox, notifications: [{
+          id: `notif-${newApt.id}`,
+          type: 'AppointmentBooked',
+          title: `Appointment booked with ${doctor.name}`,
+          message: `Your ${payload.consultationType === 'VIDEO' ? 'video' : 'in-person'} consultation is on ${payload.slotDate} at ${payload.slotTime}.`,
+          read: false,
+          createdAt: newApt.createdAt,
+          actionUrl: `/app/appointments/${newApt.id}`,
+        }, ...inbox.notifications] });
         return newApt;
       },
       'Appointment booked successfully'

@@ -79,6 +79,8 @@ try {
   await page.waitForURL('**/app/emergency');
 
   await context.grantPermissions(['geolocation', 'notifications'], { origin: base });
+  // The Google Maps iframe on the page resets Playwright's emulated position, so set it again.
+  await context.setGeolocation({ latitude: 18.5204, longitude: 73.8567, accuracy: 30 });
   await page.getByRole('button', { name: 'Create demo SOS', exact: true }).click();
   await dialog.getByRole('button', { name: 'Use device location', exact: true }).click();
   await dialog.getByRole('status').filter({ hasText: 'Device location captured' }).waitFor();

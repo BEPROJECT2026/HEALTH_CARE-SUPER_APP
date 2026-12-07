@@ -5,6 +5,7 @@ import { canonicalCart, canCancelOrder, prescriptionRecords, quoteCart, selectBl
 import { readDiagnosticBookings, readPharmacyOrders, saveDiagnosticBookings, savePharmacyOrders } from './healthcareDemo';
 import { clearDemoSession, demoUser, saveDemoSession } from './demo';
 import type { DiagnosticBookingRequest, } from './healthcareRules';
+import { hasDiscount, money } from './display';
 
 const now = new Date(2026, 9, 15, 8);
 const testItem = mockDiagnosticTests[0];
@@ -102,4 +103,20 @@ test('service state is patient-account scoped, denies providers and reports corr
   saveDemoSession({ ...demoUser('phase4.a@example.test'), role: 'PATIENT' });
   storage.setItem = () => { throw new Error('quota'); };
   assert.throws(() => saveDiagnosticBookings([]), /could not be saved/);
+});
+
+test('live backend nulls (distance, rating, beds) do not break hospital filters or sorting', () => {
+  const unreported = { ...mockHospitals[0], id: 'live-1', distanceKm: null, rating: null, bedAvailability: null };
+  const list = [unreported, ...mockHospitals];
+  assert.equal(selectHospitals(list).at(-1)?.id, 'live-1');
+  assert.equal(selectHospitals(list, { sort: 'RATING' }).at(-1)?.id, 'live-1');
+  assert.ok(!selectHospitals(list, { icuOnly: true }).some(h => h.id === 'live-1'));
+  assert.ok(!selectHospitals(list, { maxDistance: 50 }).some(h => h.id === 'live-1'));
+});
+
+test('null medicine discount is treated as no discount', () => {
+  assert.equal(hasDiscount(10, null), false);
+  assert.equal(hasDiscount(10, 8), true);
+  assert.equal(money(null), '—');
+  assert.equal(money(12.5), '$12.50');
 });

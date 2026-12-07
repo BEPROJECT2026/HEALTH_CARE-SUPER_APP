@@ -85,7 +85,7 @@ export interface Doctor {
   specialization: string;
   qualification: string;
   experienceYears: number;
-  rating: number;
+  rating: number | null;
   reviewCount: number;
   location: string;
   hospitalAffiliation: string;
@@ -258,8 +258,8 @@ export interface DiagnosticCenter {
   id: string;
   name: string;
   address: string;
-  distanceKm: number;
-  rating: number;
+  distanceKm: number | null;
+  rating: number | null;
   reviewCount: number;
   contactNumber: string;
   availableTests: DiagnosticTest[];
@@ -291,7 +291,9 @@ export interface Medicine {
   manufacturer: string;
   category: 'ANTIBIOTIC' | 'ANALGESIC' | 'CARDIOLOGY' | 'DIABETES' | 'VITAMINS' | 'FIRST_AID' | 'RESPIRATORY';
   price: number;
-  discountPrice?: number;
+  /** null from the backend when there is no discount */
+  discountPrice?: number | null;
+  currency?: string;
   dosageForm: string; // e.g., "Tablet", "Syrup", "Capsule"
   strength: string;   // e.g., "500mg"
   inStock: boolean;
@@ -345,11 +347,13 @@ export interface PharmacyOrder {
 export interface Hospital {
   id: string;
   name: string;
-  distanceKm: number;
+  /** null: backend has no location source */
+  distanceKm: number | null;
   address: string;
   phone: string;
   emergencyPhone: string;
-  rating: number;
+  /** null: no review system yet */
+  rating: number | null;
   specializations: string[];
   hasEmergency: boolean;
   hasICU: boolean;
@@ -360,14 +364,16 @@ export interface Hospital {
     generalTotal: number;
     emergencyAvailable: number;
     emergencyTotal: number;
-  };
+    lastUpdatedAt?: string;
+    source?: string;
+  } | null; // null until hospital staff report bed counts
   directionsUrl?: string;
 }
 
 export interface BloodBank {
   id: string;
   name: string;
-  distanceKm: number;
+  distanceKm: number | null;
   address: string;
   contactNumber: string;
   operatingHours: string;

@@ -1,0 +1,713 @@
+diff --git a/.env.example b/.env.example
+index e964d1e..e808bbe 100644
+--- a/.env.example
++++ b/.env.example
+@@ -11,6 +11,10 @@ APP_URL="MY_APP_URL"
+ # VITE_API_BASE_URL: Base URL for the Java 21+ Spring Boot REST API
+ VITE_API_BASE_URL="http://localhost:8080"
+ 
++# VITE_GOOGLE_MAPS_API_KEY: optional. SOS maps work without it. With a key (Maps Embed API and
++# Geocoding API enabled, restricted to your site), the device location is turned into a street address.
++VITE_GOOGLE_MAPS_API_KEY=""
++
+ # FIREBASE CONFIGURATION
+ VITE_FIREBASE_API_KEY="YOUR_FIREBASE_API_KEY"
+ VITE_FIREBASE_AUTH_DOMAIN="YOUR_FIREBASE_AUTH_DOMAIN"
+diff --git a/src/api/appointmentApi.ts b/src/api/appointmentApi.ts
+index edd9497..d86c145 100644
+--- a/src/api/appointmentApi.ts
++++ b/src/api/appointmentApi.ts
+@@ -4,6 +4,7 @@ import { demoStorageKey } from '../lib/demo';
+ import { apiClient, executeWithFallback } from './axios';
+ import { ApiResponse, Appointment, CreateAppointmentRequest } from '../types';
+ import { mockAppointments, mockDoctors } from '../data/mockData';
++import { readEmergencyState, saveEmergencyState } from '../lib/emergencyDemo';
+ 
+ const APPOINTMENTS_STORAGE_KEY = 'hc_user_appointments';
+ 
+@@ -91,6 +92,17 @@ export const appointmentApi = {
+         };
+         const updated = [newApt, ...current];
+         saveStoredAppointments(updated);
++        // Same notification the backend sends after a booking, so the demo inbox can offer "Cancel appointment".
++        const inbox = readEmergencyState();
++        saveEmergencyState({ ...inbox, notifications: [{
++          id: `notif-${newApt.id}`,
++          type: 'AppointmentBooked',
++          title: `Appointment booked with ${doctor.name}`,
++          message: `Your ${payload.consultationType === 'VIDEO' ? 'video' : 'in-person'} consultation is on ${payload.slotDate} at ${payload.slotTime}.`,
++          read: false,
++          createdAt: newApt.createdAt,
++          actionUrl: `/app/appointments/${newApt.id}`,
++        }, ...inbox.notifications] });
+         return newApt;
+       },
+       'Appointment booked successfully'
+diff --git a/src/api/hospitalApi.ts b/src/api/hospitalApi.ts
+index dd0647a..a21137f 100644
+--- a/src/api/hospitalApi.ts
++++ b/src/api/hospitalApi.ts
+@@ -2,6 +2,32 @@ import { apiClient, executeWithFallback } from './axios';
+ import { ApiResponse, Hospital } from '../types';
+ import { mockHospitals } from '../data/mockData';
+ 
++// The live API sends null for a hospital with no bed counts yet; the pages expect numbers.
++const count = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? value : 0);
++
++export function normalizeHospital(raw: Hospital): Hospital {
++  const beds = (raw?.bedAvailability ?? {}) as Partial<Hospital['bedAvailability']>;
++  return {
++    ...raw,
++    specializations: Array.isArray(raw?.specializations) ? raw.specializations : [],
++    hasEmergency: Boolean(raw?.hasEmergency),
++    hasICU: Boolean(raw?.hasICU),
++    bedAvailability: {
++      icuAvailable: count(beds.icuAvailable),
++      icuTotal: count(beds.icuTotal),
++      generalAvailable: count(beds.generalAvailable),
++      generalTotal: count(beds.generalTotal),
++      emergencyAvailable: count(beds.emergencyAvailable),
++      emergencyTotal: count(beds.emergencyTotal),
++    },
++  };
++}
++
++const normalizeList = (response: ApiResponse<Hospital[]>): ApiResponse<Hospital[]> => ({
++  ...response,
++  data: Array.isArray(response?.data) ? response.data.map(normalizeHospital) : [],
++});
++
+ export const hospitalApi = {
+   getHospitals: async (filter?: {
+     specialization?: string;
+@@ -10,7 +36,7 @@ export const hospitalApi = {
+     searchQuery?: string;
+     search?: string;
+   }): Promise<ApiResponse<Hospital[]>> => {
+-    return executeWithFallback(
++    return normalizeList(await executeWithFallback(
+       () => apiClient.get('/api/v1/hospitals', { params: filter }),
+       () => {
+         let list = [...mockHospitals];
+@@ -34,11 +60,11 @@ export const hospitalApi = {
+         return list;
+       },
+       'Hospitals retrieved'
+-    );
++    ));
+   },
+ 
+   getHospitalById: async (id: string): Promise<ApiResponse<Hospital>> => {
+-    return executeWithFallback(
++    const response = await executeWithFallback(
+       () => apiClient.get(`/api/v1/hospitals/${id}`),
+       () => {
+         const found = mockHospitals.find((h) => h.id === id);
+@@ -47,6 +73,7 @@ export const hospitalApi = {
+       },
+       'Hospital details retrieved'
+     );
++    return response?.data ? { ...response, data: normalizeHospital(response.data) } : response;
+   },
+ };
+ 
+diff --git a/src/api/pharmacyApi.ts b/src/api/pharmacyApi.ts
+index f4d9e8b..23e3f33 100644
+--- a/src/api/pharmacyApi.ts
++++ b/src/api/pharmacyApi.ts
+@@ -11,6 +11,20 @@ import {
+ } from '../types';
+ import { mockMedicines } from '../data/mockData';
+ 
++// The live API sends null for a medicine with no discount or picture; the pages expect a number or nothing.
++export function normalizeMedicine(raw: Medicine): Medicine {
++  const price = Number(raw?.price);
++  const discount = raw?.discountPrice == null ? undefined : Number(raw.discountPrice);
++  return {
++    ...raw,
++    price: Number.isFinite(price) ? price : 0,
++    discountPrice: discount !== undefined && Number.isFinite(discount) && discount < price ? discount : undefined,
++    imageUrl: typeof raw?.imageUrl === 'string' ? raw.imageUrl : '',
++    genericName: raw?.genericName ?? '',
++    description: raw?.description ?? '',
++  };
++}
++
+ export const pharmacyApi = {
+   getMedicines: async (
+     categoryOrFilter?: string | { category?: string; search?: string; query?: string },
+@@ -29,7 +43,7 @@ export const pharmacyApi = {
+       q = query;
+     }
+ 
+-    return executeWithFallback(
++    const response = await executeWithFallback(
+       () => apiClient.get('/api/v1/pharmacy/medicines', { params: { category: cat, query: q } }),
+       () => {
+         let list = [...mockMedicines];
+@@ -49,10 +63,11 @@ export const pharmacyApi = {
+       },
+       'Medicines retrieved'
+     );
++    return { ...response, data: Array.isArray(response?.data) ? response.data.map(normalizeMedicine) : [] };
+   },
+ 
+   getMedicineById: async (id: string): Promise<ApiResponse<Medicine>> => {
+-    return executeWithFallback(
++    const response = await executeWithFallback(
+       () => apiClient.get(`/api/v1/pharmacy/medicines/${id}`),
+       () => {
+         const found = mockMedicines.find((m) => m.id === id);
+@@ -61,6 +76,7 @@ export const pharmacyApi = {
+       },
+       'Medicine details retrieved'
+     );
++    return response?.data ? { ...response, data: normalizeMedicine(response.data) } : response;
+   },
+ 
+   getOrders: async (): Promise<ApiResponse<PharmacyOrder[]>> => {
+diff --git a/src/components/emergency/EmergencyTriggerModal.tsx b/src/components/emergency/EmergencyTriggerModal.tsx
+index 8b6f987..e495f36 100644
+--- a/src/components/emergency/EmergencyTriggerModal.tsx
++++ b/src/components/emergency/EmergencyTriggerModal.tsx
+@@ -3,9 +3,14 @@ import { useNavigate } from 'react-router-dom';
+ import { MapPin, Siren } from 'lucide-react';
+ import { Modal } from '../common/Modal';
+ import { Button } from '../common/Button';
++import { LocationMap } from './LocationMap';
+ import { useEmergencyStore } from '../../stores/emergencyStore';
+ import { emergencyTypes, validateSos, type SosInput } from '../../lib/emergencyRules';
+ import { isDemoMode } from '../../lib/demo';
++import { coordinatesLabel, DeviceLocationError, getDevicePosition, locationFailureMessage, reverseGeocode } from '../../lib/googleMaps';
++
++// The backend refuses a device location older than 120 s; refresh it before sending if it is close to that.
++const REFRESH_AFTER_MS = 90_000;
+ 
+ export function EmergencyTriggerModal() {
+   const { isTriggerModalOpen, setIsTriggerModalOpen, triggerSOS, isActive, busy, error } = useEmergencyStore();
+@@ -13,47 +18,110 @@ export function EmergencyTriggerModal() {
+   const [locating, setLocating] = useState(false);
+   const [locationMessage, setLocationMessage] = useState('');
+   const [formError, setFormError] = useState('');
++  const [previewAddress, setPreviewAddress] = useState('');
++  const autoAddress = useRef('');
++  const inputRef = useRef(input);
++  inputRef.current = input;
+   const attempt = useRef(0);
+   const navigate = useNavigate();
++
+   useEffect(() => {
+     attempt.current++;
+     setLocating(false);
+     setLocationMessage('');
+     setFormError('');
++    setPreviewAddress('');
++    autoAddress.current = '';
+     if (isTriggerModalOpen) setInput({ clientRequestId: crypto.randomUUID(), emergencyType: emergencyTypes[0], address: '', locationSource: 'MANUAL' });
+     return () => { attempt.current++; };
+   }, [isTriggerModalOpen]);
+-  const locate = () => {
++
++  // Show the typed address on Google Maps once the person stops typing.
++  useEffect(() => {
++    if (input.locationSource !== 'MANUAL') return;
++    const text = input.address.trim();
++    const timer = window.setTimeout(() => setPreviewAddress(text.length >= 10 ? text : ''), 700);
++    return () => window.clearTimeout(timer);
++  }, [input.address, input.locationSource]);
++
++  const capture = async (token: number): Promise<SosInput | null> => {
++    const position = await getDevicePosition();
++    if (token !== attempt.current) return null;
++    const { latitude, longitude, accuracy } = position.coords;
++    const fallback = coordinatesLabel(latitude, longitude);
++    const current = inputRef.current;
++    // Fill the address box only if it is empty or still holds the text filled in last time.
++    const keepTyped = Boolean(current.address.trim()) && current.address !== autoAddress.current;
++    if (!keepTyped) autoAddress.current = fallback;
++    const next: SosInput = { ...current, latitude, longitude, accuracyMeters: accuracy, locationCapturedAt: new Date(position.timestamp).toISOString(), locationSource: 'GPS', address: keepTyped ? current.address : fallback };
++    inputRef.current = next;
++    setInput(next);
++    reverseGeocode(latitude, longitude).then(street => {
++      if (!street || token !== attempt.current) return;
++      setInput(current => {
++        if (current.address !== autoAddress.current) return current;
++        autoAddress.current = street;
++        return { ...current, address: street };
++      });
++    });
++    return next;
++  };
++
++  const locate = async () => {
+     const token = ++attempt.current;
+-    if (!navigator.geolocation || !window.isSecureContext) {
+-      setLocationMessage('Device location is unavailable. Enter an address or landmark below.');
+-      return;
+-    }
+     setLocating(true);
+-    setLocationMessage('Waiting for device location. You can also enter a manual location.');
+-    navigator.geolocation.getCurrentPosition(position => {
++    setFormError('');
++    setLocationMessage('Finding your device location...');
++    try {
++      await capture(token);
+       if (token !== attempt.current) return;
+-      setInput(current => ({ ...current, latitude: position.coords.latitude, longitude: position.coords.longitude, accuracyMeters: position.coords.accuracy, locationCapturedAt: new Date(position.timestamp).toISOString(), locationSource: 'GPS' }));
+-      setLocationMessage('Device location captured. Accuracy: about ' + Math.round(position.coords.accuracy) + ' m. Add an address or landmark below.');
+-      setLocating(false);
+-    }, failure => {
++      setLocationMessage('Device location captured. Check the pin on the map and add a landmark if you can.');
++    } catch (failure) {
+       if (token !== attempt.current) return;
+-      setLocating(false);
+-      setLocationMessage((failure.code === 1 ? 'Location permission denied.' : failure.code === 3 ? 'Location request timed out.' : 'Device location unavailable.') + ' Enter an address or landmark below.');
+-    }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 });
++      setLocationMessage(locationFailureMessage(failure instanceof DeviceLocationError ? failure.reason : 'UNAVAILABLE'));
++    } finally {
++      if (token === attempt.current) setLocating(false);
++    }
+   };
++
+   const manual = () => {
+     attempt.current++;
+     setLocating(false);
+-    setInput(current => ({ ...current, locationSource: 'MANUAL', latitude: undefined, longitude: undefined, accuracyMeters: undefined, locationCapturedAt: undefined }));
+-    setLocationMessage('Manual location selected. No device coordinates will be saved.');
++    setInput(current => ({
++      ...current, locationSource: 'MANUAL', latitude: undefined, longitude: undefined, accuracyMeters: undefined, locationCapturedAt: undefined,
++      address: current.address === autoAddress.current ? '' : current.address,
++    }));
++    autoAddress.current = '';
++    setLocationMessage('Type the full address or a landmark. The map below shows what Google Maps finds, so you can check it before sending.');
+   };
++
+   const confirm = async () => {
+     if (isActive) { setIsTriggerModalOpen(false); navigate('/app/emergency'); return; }
+-    const invalid = validateSos(input);
++    let toSend = input;
++    const capturedAt = Date.parse(input.locationCapturedAt ?? '');
++    if (input.locationSource === 'GPS' && (!Number.isFinite(capturedAt) || Date.now() - capturedAt > REFRESH_AFTER_MS)) {
++      const token = ++attempt.current;
++      setLocating(true);
++      setLocationMessage('Refreshing device location before sending...');
++      try {
++        const fresh = await capture(token);
++        if (!fresh) return;
++        toSend = fresh;
++      } catch (failure) {
++        setLocationMessage(locationFailureMessage(failure instanceof DeviceLocationError ? failure.reason : 'UNAVAILABLE'));
++        setFormError('Could not refresh the device location. Try again or use a manual location.');
++        return;
++      } finally {
++        if (token === attempt.current) setLocating(false);
++      }
++    }
++    const invalid = validateSos(toSend);
+     setFormError(invalid ?? '');
+-    if (!invalid && await triggerSOS(input)) navigate('/app/emergency');
++    if (!invalid && await triggerSOS(toSend)) navigate('/app/emergency');
+   };
++
++  const showGpsMap = input.locationSource === 'GPS' && input.latitude !== undefined && input.longitude !== undefined;
++
+   return <Modal isOpen={isTriggerModalOpen} onClose={() => { if (!busy) setIsTriggerModalOpen(false); }} title={isDemoMode ? 'Create a demo SOS request' : 'Confirm emergency request'} maxWidth="md">
+     <div className="space-y-4">
+       <div className="p-4 rounded-xl bg-rose-50 text-rose-900 dark:bg-rose-950 dark:text-rose-200 text-sm space-y-2">
+@@ -67,14 +135,18 @@ export function EmergencyTriggerModal() {
+           </select>
+         </label>
+         <div className="flex flex-wrap gap-2">
+-          <Button variant="outline" onClick={locate} isLoading={locating} disabled={busy} leftIcon={<MapPin className="w-4 h-4" />}>Use device location</Button>
+-          <Button variant="ghost" onClick={manual} disabled={busy}>Use manual location</Button>
++          <Button variant={input.locationSource === 'GPS' ? 'primary' : 'outline'} onClick={locate} isLoading={locating} disabled={busy} leftIcon={<MapPin className="w-4 h-4" />}>Use device location</Button>
++          <Button variant={input.locationSource === 'MANUAL' ? 'primary' : 'ghost'} onClick={manual} disabled={busy}>Use manual location</Button>
+         </div>
+         {locationMessage && <p role="status" className="text-sm text-slate-500">{locationMessage}</p>}
+-        {input.locationSource === 'GPS' && <p className="text-xs font-mono">{input.latitude?.toFixed(5)}, {input.longitude?.toFixed(5)}</p>}
+-        <label className="block text-sm font-semibold">Location or landmark
+-          <textarea className="block w-full rounded-lg border p-3 mt-2 dark:bg-slate-900" rows={3} maxLength={500} value={input.address} onChange={e => setInput(current => ({ ...current, address: e.target.value }))} placeholder="Building, street, area and city" />
+-        </label>
++        {showGpsMap && <>
++          <p className="text-xs font-mono">{input.latitude!.toFixed(5)}, {input.longitude!.toFixed(5)} · accuracy about {Math.round(input.accuracyMeters ?? 0)} m</p>
++          <LocationMap latitude={input.latitude} longitude={input.longitude} label="Your device location" />
++        </>}
++        <label htmlFor="sos-address" className="block text-sm font-semibold">Location or landmark</label>
++        <textarea id="sos-address" className="block w-full rounded-lg border p-3 mt-2 dark:bg-slate-900" rows={3} maxLength={500} value={input.address} onChange={e => setInput(current => ({ ...current, address: e.target.value }))} placeholder="Building, street, area and city" />
++        {input.locationSource === 'GPS' && <p className="text-xs text-slate-500">Filled from your device location. Add a flat number or landmark so responders can find you.</p>}
++        {input.locationSource === 'MANUAL' && previewAddress && <LocationMap address={previewAddress} label="Typed address on Google Maps" />}
+         <p className="text-xs text-slate-500">Location is saved only when you confirm. Your saved emergency contact is not automatically notified.</p>
+       </>}
+       {(formError || error) && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{formError || error}</p>}
+diff --git a/src/components/emergency/LocationMap.tsx b/src/components/emergency/LocationMap.tsx
+new file mode 100644
+index 0000000..b02a792
+--- /dev/null
++++ b/src/components/emergency/LocationMap.tsx
+@@ -0,0 +1,39 @@
++import React from 'react';
++import { ExternalLink, MapPin } from 'lucide-react';
++import { googleMapsEmbedUrl, googleMapsLink, type MapTarget } from '../../lib/googleMaps';
++
++export interface LocationMapProps extends MapTarget {
++  label?: string;
++  height?: number;
++}
++
++/** Google Maps preview of a coordinate or an address, with a link that opens Google Maps. */
++export const LocationMap: React.FC<LocationMapProps> = ({ latitude, longitude, address, label = 'Location on Google Maps', height = 220 }) => {
++  const target = { latitude, longitude, address };
++  const embed = googleMapsEmbedUrl(target);
++  const link = googleMapsLink(target);
++  if (!embed || !link) return null;
++  return (
++    <figure className="space-y-2">
++      <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800">
++        <iframe
++          key={embed}
++          title={label}
++          src={embed}
++          width="100%"
++          height={height}
++          style={{ border: 0, display: 'block' }}
++          loading="lazy"
++          referrerPolicy="no-referrer-when-downgrade"
++          allowFullScreen
++        />
++      </div>
++      <figcaption className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
++        <span className="flex items-center gap-1"><MapPin className="w-3.5 h-3.5" />{label}</span>
++        <a href={link} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 font-semibold text-teal-700 dark:text-teal-300 underline">
++          Open in Google Maps <ExternalLink className="w-3.5 h-3.5" />
++        </a>
++      </figcaption>
++    </figure>
++  );
++};
+diff --git a/src/components/notifications/NotificationItem.tsx b/src/components/notifications/NotificationItem.tsx
+index a59676b..6d015e4 100644
+--- a/src/components/notifications/NotificationItem.tsx
++++ b/src/components/notifications/NotificationItem.tsx
+@@ -1,8 +1,11 @@
+-import React from 'react';
++import React, { useState } from 'react';
+ import { Bell, Siren } from 'lucide-react';
+ import { Link } from 'react-router-dom';
++import { useMutation, useQueryClient } from '@tanstack/react-query';
+ import type { AppNotification } from '../../types';
+ import { safeNotificationRoute } from '../../lib/emergencyRules';
++import { appointmentApi } from '../../api/appointmentApi';
++import { errorMessage } from '../../lib/request';
+ 
+ export interface NotificationItemProps {
+   notification: AppNotification;
+@@ -10,19 +13,56 @@ export interface NotificationItemProps {
+   onClick?: (notification: AppNotification) => void;
+   busy?: boolean;
+ }
++
++/** Appointment id for a booking notification that the patient may still cancel, else null. */
++export function cancellableAppointmentId(notification: AppNotification): string | null {
++  if (notification.type !== 'AppointmentBooked') return null;
++  const match = /^\/app\/appointments\/([A-Za-z0-9_-]+)$/.exec(notification.actionUrl ?? '');
++  return match ? match[1] : null;
++}
++
+ export const NotificationItem: React.FC<NotificationItemProps> = ({ notification, onMarkRead, onClick, busy }) => {
+   const route = safeNotificationRoute(notification.actionUrl);
+   const Icon = notification.type.startsWith('Emergency') ? Siren : Bell;
++  const appointmentId = cancellableAppointmentId(notification);
++  const [confirming, setConfirming] = useState(false);
++  const queryClient = useQueryClient();
++  const cancel = useMutation({
++    mutationFn: (id: string) => appointmentApi.cancelAppointment(id, 'Cancelled from notification'),
++    onSuccess: () => {
++      setConfirming(false);
++      queryClient.invalidateQueries({ queryKey: ['appointments'] });
++      queryClient.invalidateQueries({ queryKey: ['notifications'] });
++      if (!notification.read) onMarkRead?.(notification.id);
++    },
++  });
++
+   return <article className={'p-4 rounded-xl border flex items-start gap-3 ' + (notification.read ? 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800' : 'bg-teal-50 dark:bg-teal-950 border-teal-200 dark:border-teal-800')}>
+     <Icon className="w-5 h-5 shrink-0 text-teal-600 mt-1" />
+     <div className="min-w-0 flex-1 space-y-2">
+       <h3 className="text-sm font-bold">{notification.title}{!notification.read && <span className="ml-2 text-xs text-teal-700 dark:text-teal-300">Unread</span>}</h3>
+       <p className="text-sm text-slate-600 dark:text-slate-300 break-words">{notification.message}</p>
+       <time className="block text-xs text-slate-500" dateTime={notification.createdAt}>{new Date(notification.createdAt).toLocaleString()}</time>
+-      <div className="flex flex-wrap gap-4 text-xs">
++      <div className="flex flex-wrap items-center gap-4 text-xs">
+         {route && <Link className="text-teal-700 dark:text-teal-300 underline" to={route} onClick={() => onClick?.(notification)}>View related item</Link>}
+         {!notification.read && onMarkRead && <button className="text-teal-700 dark:text-teal-300 underline disabled:opacity-50" disabled={busy} onClick={() => onMarkRead(notification.id)}>Mark as read</button>}
++        {appointmentId && !cancel.isSuccess && !confirming && (
++          <button type="button" className="rounded-lg border border-rose-300 text-rose-700 dark:border-rose-700 dark:text-rose-300 px-3 py-1.5 font-semibold hover:bg-rose-50 dark:hover:bg-rose-950" onClick={() => { cancel.reset(); setConfirming(true); }}>
++            Cancel appointment
++          </button>
++        )}
+       </div>
++      {appointmentId && confirming && (
++        <div className="flex flex-wrap items-center gap-3 rounded-lg bg-rose-50 dark:bg-rose-950 p-3 text-xs" role="group" aria-label="Confirm cancellation">
++          <span className="text-rose-900 dark:text-rose-200 font-semibold">Cancel this appointment?</span>
++          <button type="button" className="rounded-lg bg-rose-600 text-white px-3 py-1.5 font-semibold disabled:opacity-50" disabled={cancel.isPending} onClick={() => cancel.mutate(appointmentId)}>
++            {cancel.isPending ? 'Cancelling...' : 'Yes, cancel it'}
++          </button>
++          <button type="button" className="underline text-slate-600 dark:text-slate-300" disabled={cancel.isPending} onClick={() => setConfirming(false)}>Keep it</button>
++        </div>
++      )}
++      {cancel.isSuccess && <p role="status" className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">Appointment cancelled. It now shows under Appointments &gt; Cancelled.</p>}
++      {cancel.isError && <p role="alert" className="text-xs text-rose-700 dark:text-rose-300">{errorMessage(cancel.error)}</p>}
+     </div>
+   </article>;
+ };
+diff --git a/src/components/pharmacy/MedicineCard.tsx b/src/components/pharmacy/MedicineCard.tsx
+index d83b14f..778211f 100644
+--- a/src/components/pharmacy/MedicineCard.tsx
++++ b/src/components/pharmacy/MedicineCard.tsx
+@@ -1,5 +1,5 @@
+ import React from 'react';
+-import { ShoppingBag, Plus, FileText, Check } from 'lucide-react';
++import { ShoppingBag, Plus, FileText, Check, Pill } from 'lucide-react';
+ import { Medicine } from '../../types';
+ import { Card } from '../common/Card';
+ import { Button } from '../common/Button';
+@@ -16,6 +16,8 @@ export const MedicineCard: React.FC<MedicineCardProps> = ({
+ }) => {
+   const { addItem, items } = useCartStore();
+   const [justAdded, setJustAdded] = React.useState(false);
++  const [imageFailed, setImageFailed] = React.useState(false);
++  const hasDiscount = medicine.discountPrice != null && medicine.discountPrice < medicine.price;
+ 
+   const cartQuantity = items.find((i) => i.medicine.id === medicine.id)?.quantity || 0;
+ 
+@@ -29,19 +31,26 @@ export const MedicineCard: React.FC<MedicineCardProps> = ({
+     <Card className="hover:border-teal-300 dark:hover:border-teal-700 transition-all flex flex-col justify-between h-full group">
+       <div>
+         <div className="relative aspect-video sm:aspect-square w-full rounded-xl overflow-hidden bg-slate-100 dark:bg-slate-800 mb-3 transition-colors">
+-          <img
+-            src={medicine.imageUrl}
+-            alt={medicine.name}
+-            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+-          />
++          {medicine.imageUrl && !imageFailed ? (
++            <img
++              src={medicine.imageUrl}
++              alt={medicine.name}
++              onError={() => setImageFailed(true)}
++              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
++            />
++          ) : (
++            <div className="w-full h-full flex items-center justify-center text-slate-400 dark:text-slate-500" aria-label={medicine.name} role="img">
++              <Pill className="w-10 h-10" />
++            </div>
++          )}
+           {medicine.requiresPrescription && (
+             <span className="absolute top-2 left-2 flex items-center gap-1 bg-amber-600/90 text-white text-[10px] font-bold px-2 py-0.5 rounded-md shadow-xs backdrop-blur-xs">
+               <FileText className="w-3 h-3" /> Rx Required
+             </span>
+           )}
+-          {medicine.discountPrice !== undefined && (
++          {hasDiscount && (
+             <span className="absolute top-2 right-2 bg-emerald-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-md shadow-xs">
+-              Save {Math.round(((medicine.price - medicine.discountPrice) / medicine.price) * 100)}%
++              Save {Math.round(((medicine.price - (medicine.discountPrice as number)) / medicine.price) * 100)}%
+             </span>
+           )}
+         </div>
+@@ -63,10 +72,10 @@ export const MedicineCard: React.FC<MedicineCardProps> = ({
+ 
+       <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 transition-colors">
+         <div>
+-            {medicine.discountPrice !== undefined ? (
++            {hasDiscount ? (
+             <div className="flex items-baseline gap-1.5">
+               <span className="text-base font-extrabold text-slate-900 dark:text-slate-100 transition-colors">
+-                ${medicine.discountPrice.toFixed(2)}
++                ${(medicine.discountPrice as number).toFixed(2)}
+               </span>
+               <span className="text-xs text-slate-400 dark:text-slate-500 line-through transition-colors">
+                 ${medicine.price.toFixed(2)}
+diff --git a/src/pages/appointments/AppointmentListPage.tsx b/src/pages/appointments/AppointmentListPage.tsx
+index 440cbf8..cc8180a 100644
+--- a/src/pages/appointments/AppointmentListPage.tsx
++++ b/src/pages/appointments/AppointmentListPage.tsx
+@@ -26,15 +26,29 @@ export const AppointmentListPage: React.FC = () => {
+   const queryClient = useQueryClient();
+   const navigate = useNavigate();
+ 
+-  const statusFilter: AppointmentStatus | undefined =
+-    activeTab === 'UPCOMING' ? 'CONFIRMED' : activeTab === 'COMPLETED' ? 'COMPLETED' : 'CANCELLED';
++  // A new booking stays BOOKED until the doctor confirms it, so each tab covers a group of statuses.
++  const tabStatuses: Record<typeof activeTab, AppointmentStatus[]> = {
++    UPCOMING: ['BOOKED', 'CONFIRMED', 'IN_PROGRESS'],
++    COMPLETED: ['COMPLETED', 'NO_SHOW', 'EXPIRED'],
++    CANCELLED: ['CANCELLED'],
++  };
+ 
+   const { data: response, isLoading, isError, refetch } = useQuery({
+-    queryKey: ['appointments', activeTab],
+-    queryFn: () => appointmentApi.getAppointments(statusFilter),
++    queryKey: ['appointments', 'ALL'],
++    queryFn: () => appointmentApi.getAppointments(),
+   });
+ 
+-  const appointments = response?.data || [];
++  const minutesOf = (time?: string) => {
++    const m = /^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i.exec((time ?? '').trim());
++    if (!m) return 0;
++    let hours = Number(m[1]) % (m[3] ? 12 : 24);
++    if (m[3]?.toUpperCase() === 'PM') hours += 12;
++    return hours * 60 + Number(m[2]);
++  };
++  const byStart = (a: Appointment) => (Date.parse(a.appointmentDate) || 0) + minutesOf(a.appointmentTime) * 60_000;
++  const appointments = (response?.data || [])
++    .filter((apt) => tabStatuses[activeTab].includes(apt.status))
++    .sort((a, b) => (activeTab === 'UPCOMING' ? byStart(a) - byStart(b) : byStart(b) - byStart(a)));
+   const [validationError, setValidationError] = useState<string | null>(null);
+   const { data: doctorResponse, isLoading: loadingSlots, error: slotError } = useQuery({
+     queryKey: ['doctor', rescheduleApt?.doctorId],
+diff --git a/src/pages/doctors/DoctorListPage.tsx b/src/pages/doctors/DoctorListPage.tsx
+index 67f81a0..dff562c 100644
+--- a/src/pages/doctors/DoctorListPage.tsx
++++ b/src/pages/doctors/DoctorListPage.tsx
+@@ -80,6 +80,7 @@ export const DoctorListPage: React.FC = () => {
+     }) => appointmentApi.bookAppointment(variables),
+     onSuccess: () => {
+       queryClient.invalidateQueries({ queryKey: ['appointments'] });
++      queryClient.invalidateQueries({ queryKey: ['notifications'] });
+       setBookingSuccess(true);
+       setTimeout(() => {
+         setBookingSuccess(false);
+diff --git a/src/pages/emergency/EmergencyPage.tsx b/src/pages/emergency/EmergencyPage.tsx
+index 66597d8..c9d0fa7 100644
+--- a/src/pages/emergency/EmergencyPage.tsx
++++ b/src/pages/emergency/EmergencyPage.tsx
+@@ -10,6 +10,11 @@ import { Card } from '../../components/common/Card';
+ import { Button } from '../../components/common/Button';
+ import { Modal } from '../../components/common/Modal';
+ import { ErrorState } from '../../components/common/ErrorState';
++import { LocationMap } from '../../components/emergency/LocationMap';
++import { hasCoordinates as validCoordinates } from '../../lib/googleMaps';
++
++const hasCoordinates = (r: { latitude?: number | null; longitude?: number | null }) =>
++  r.latitude != null && r.longitude != null && validCoordinates({ latitude: Number(r.latitude), longitude: Number(r.longitude) });
+ 
+ export function EmergencyPage() {
+   const { user } = useAuth();
+@@ -52,8 +57,15 @@ export function EmergencyPage() {
+       <div className="grid sm:grid-cols-2 gap-5 text-sm">
+         <div><p className="text-slate-500">Request type</p><p className="font-semibold mt-1">{request.emergencyType}</p><p className="text-xs text-slate-500 mt-2">{new Date(request.createdAt).toLocaleString()}</p></div>
+         <div><p className="text-slate-500 flex items-center gap-1"><MapPin className="w-4 h-4" />Saved location · {request.locationSource ?? 'not specified'}</p><p className="font-semibold mt-1 break-words">{request.address}</p>
+-          {request.latitude !== undefined && request.longitude !== undefined && <p className="text-xs mt-2">{request.latitude.toFixed(5)}, {request.longitude.toFixed(5)} · accuracy about {Math.round(request.accuracyMeters ?? 0)} m{request.locationCapturedAt && ' · captured ' + new Date(request.locationCapturedAt).toLocaleTimeString()}</p>}</div>
++          {hasCoordinates(request) && <p className="text-xs mt-2">{Number(request.latitude).toFixed(5)}, {Number(request.longitude).toFixed(5)} · accuracy about {Math.round(Number(request.accuracyMeters ?? 0))} m{request.locationCapturedAt && ' · captured ' + new Date(request.locationCapturedAt).toLocaleTimeString()}</p>}</div>
+       </div>
++      <LocationMap
++        latitude={hasCoordinates(request) ? Number(request.latitude) : undefined}
++        longitude={hasCoordinates(request) ? Number(request.longitude) : undefined}
++        address={request.address}
++        label="Saved SOS location"
++        height={260}
++      />
+       <p className="text-sm text-slate-500">{isDemoMode ? 'Awaiting a real service integration. This demo does not progress to dispatched or arrived.' : 'Status is the last server response. Refresh to retrieve changes.'}</p>
+       <div className="flex flex-wrap gap-3"><Button variant="outline" disabled={busy} onClick={() => user && restore(user.id)}>Refresh status</Button>
+         {request.status === 'PENDING' && <Button variant="danger" disabled={busy} onClick={() => setConfirmCancel(true)}>Cancel request</Button>}</div>
+diff --git a/src/vite-env.d.ts b/src/vite-env.d.ts
+index 8304c33..682fc14 100644
+--- a/src/vite-env.d.ts
++++ b/src/vite-env.d.ts
+@@ -2,6 +2,7 @@
+ 
+ interface ImportMetaEnv {
+   readonly VITE_API_BASE_URL: string;
++  readonly VITE_GOOGLE_MAPS_API_KEY?: string;
+ }
+ 
+ interface ImportMeta {
+diff --git a/tests/appointment-sos-flows.mjs b/tests/appointment-sos-flows.mjs
+new file mode 100644
+index 0000000..efc570b
+--- /dev/null
++++ b/tests/appointment-sos-flows.mjs
+@@ -0,0 +1,70 @@
++import { chromium } from 'playwright';
++import assert from 'node:assert/strict';
++
++const base = 'http://127.0.0.1:4173';
++const browser = await chromium.launch({ executablePath: process.env.TEST_BROWSER_PATH || undefined });
++const context = await browser.newContext({ timezoneId: 'Asia/Kolkata', viewport: { width: 1280, height: 900 }, geolocation: { latitude: 18.5204, longitude: 73.8567, accuracy: 30 }, permissions: ['geolocation'] });
++const page = await context.newPage();
++const errors = [];
++page.on('pageerror', e => errors.push(e.message));
++await (await import('node:fs/promises')).mkdir('test-results', { recursive: true });
++try {
++  await page.goto(base + '/login');
++  await page.getByRole('button', { name: 'Sign In', exact: true }).click();
++  await page.waitForURL('**/app/dashboard');
++
++  // 1. Book, see it under Upcoming.
++  await page.goto(base + '/app/doctors?search=Evelyn');
++  await page.getByRole('button', { name: 'Book', exact: true }).click();
++  const slot = page.getByLabel('Available Time Slot', { exact: true });
++  const options = await slot.locator('option').evaluateAll(o => o.map(x => x.value).filter(Boolean));
++  await slot.selectOption(options[0]);
++  await page.getByRole('button', { name: 'Confirm & Schedule' }).click();
++  await page.waitForURL('**/app/appointments');
++  await page.getByRole('button', { name: 'Cancel', exact: true }).first().waitFor();
++  const upcomingBefore = await page.getByRole('button', { name: 'Cancel', exact: true }).count();
++  assert.ok(upcomingBefore > 0, 'new booking should be under Upcoming');
++
++  // 2. Booking notification has a Cancel appointment button.
++  await page.goto(base + '/app/notifications');
++  const cancelBtn = page.getByRole('button', { name: 'Cancel appointment', exact: true }).first();
++  await cancelBtn.waitFor();
++  await cancelBtn.click();
++  await page.getByRole('button', { name: 'Yes, cancel it', exact: true }).click();
++  await page.getByText('Appointment cancelled. It now shows under Appointments > Cancelled.').waitFor();
++  await page.screenshot({ path: 'test-results/shot-notification.png', fullPage: false });
++
++  // 3. Cancelled tab shows it; Upcoming lost one.
++  await page.goto(base + '/app/appointments');
++  await page.getByRole('heading').first().waitFor();
++  await page.waitForTimeout(500);
++  const upcomingAfter = await page.getByRole('button', { name: 'Cancel', exact: true }).count();
++  assert.equal(upcomingAfter, upcomingBefore - 1, 'Upcoming should drop the cancelled booking');
++  await page.getByRole('button', { name: /^Cancelled/ }).click();
++  await page.getByText(/cancelled/i).first().waitFor();
++  const cancelledCards = await page.locator('main').getByText('Evelyn', { exact: false }).count();
++  assert.ok(cancelledCards > 0, 'Cancelled tab should list the Evelyn booking');
++  await page.mouse.move(5,5); await page.waitForTimeout(600); await page.screenshot({ path: 'test-results/shot-cancelled.png' });
++
++  // 4. SOS: device location shows a Google map; manual address shows a Google map.
++  await page.goto(base + '/app/emergency');
++  await page.getByRole('button', { name: 'Create demo SOS', exact: true }).click();
++  const dialog = page.getByRole('dialog');
++  await dialog.getByRole('button', { name: 'Use device location', exact: true }).click();
++  await dialog.getByRole('status').filter({ hasText: 'Device location captured' }).waitFor();
++  const gpsSrc = await dialog.locator('iframe').first().getAttribute('src');
++  assert.match(gpsSrc, /google\.com\/maps.*18\.52/);
++  assert.match(await dialog.getByLabel('Location or landmark', { exact: true }).inputValue(), /18\.52/);
++  await page.mouse.move(5,5); await page.waitForTimeout(600); await page.screenshot({ path: 'test-results/shot-sos-gps.png' });
++  await dialog.getByRole('button', { name: /enter address|manual/i }).first().click();
++  await dialog.getByLabel('Location or landmark', { exact: true }).fill('Shivajinagar Bus Stand, Pune');
++  await page.waitForTimeout(1200);
++  const manualSrc = await dialog.locator('iframe').first().getAttribute('src');
++  assert.match(manualSrc, /Shivajinagar/);
++  await page.screenshot({ path: 'test-results/shot-sos-manual.png' });
++
++  assert.deepEqual(errors, []);
++  console.log('PASS: booking -> Upcoming, notification cancel button, Cancelled tab, SOS GPS map, SOS manual map');
++} finally {
++  await browser.close();
++}
+diff --git a/tests/emergency-demo.mjs b/tests/emergency-demo.mjs
+index 98749cd..2e6f990 100644
+--- a/tests/emergency-demo.mjs
++++ b/tests/emergency-demo.mjs
+@@ -79,6 +79,8 @@ try {
+   await page.waitForURL('**/app/emergency');
+ 
+   await context.grantPermissions(['geolocation', 'notifications'], { origin: base });
++  // The Google Maps iframe on the page resets Playwright's emulated position, so set it again.
++  await context.setGeolocation({ latitude: 18.5204, longitude: 73.8567, accuracy: 30 });
+   await page.getByRole('button', { name: 'Create demo SOS', exact: true }).click();
+   await dialog.getByRole('button', { name: 'Use device location', exact: true }).click();
+   await dialog.getByRole('status').filter({ hasText: 'Device location captured' }).waitFor();

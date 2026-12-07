@@ -4,6 +4,7 @@ import { Medicine } from '../../types';
 import { Card } from '../common/Card';
 import { Button } from '../common/Button';
 import { useCartStore } from '../../stores/cartStore';
+import { hasDiscount, money } from '../../lib/display';
 
 export interface MedicineCardProps {
   medicine: Medicine;
@@ -17,6 +18,7 @@ export const MedicineCard: React.FC<MedicineCardProps> = ({
   const { addItem, items } = useCartStore();
   const [justAdded, setJustAdded] = React.useState(false);
 
+  const discounted = hasDiscount(medicine.price, medicine.discountPrice);
   const cartQuantity = items.find((i) => i.medicine.id === medicine.id)?.quantity || 0;
 
   const handleAdd = () => {
@@ -39,9 +41,9 @@ export const MedicineCard: React.FC<MedicineCardProps> = ({
               <FileText className="w-3 h-3" /> Rx Required
             </span>
           )}
-          {medicine.discountPrice !== undefined && (
+          {discounted && (
             <span className="absolute top-2 right-2 bg-emerald-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-md shadow-xs">
-              Save {Math.round(((medicine.price - medicine.discountPrice) / medicine.price) * 100)}%
+              Save {Math.round(((medicine.price - medicine.discountPrice!) / medicine.price) * 100)}%
             </span>
           )}
         </div>
@@ -63,18 +65,18 @@ export const MedicineCard: React.FC<MedicineCardProps> = ({
 
       <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 transition-colors">
         <div>
-            {medicine.discountPrice !== undefined ? (
+            {discounted ? (
             <div className="flex items-baseline gap-1.5">
               <span className="text-base font-extrabold text-slate-900 dark:text-slate-100 transition-colors">
-                ${medicine.discountPrice.toFixed(2)}
+                {money(medicine.discountPrice, medicine.currency)}
               </span>
               <span className="text-xs text-slate-400 dark:text-slate-500 line-through transition-colors">
-                ${medicine.price.toFixed(2)}
+                {money(medicine.price, medicine.currency)}
               </span>
             </div>
           ) : (
             <span className="text-base font-extrabold text-slate-900 dark:text-slate-100 transition-colors">
-              ${medicine.price.toFixed(2)}
+              {money(medicine.price, medicine.currency)}
             </span>
           )}
         </div>

@@ -26,15 +26,29 @@ export const AppointmentListPage: React.FC = () => {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
 
-  const statusFilter: AppointmentStatus | undefined =
-    activeTab === 'UPCOMING' ? 'CONFIRMED' : activeTab === 'COMPLETED' ? 'COMPLETED' : 'CANCELLED';
+  // A new booking stays BOOKED until the doctor confirms it, so each tab covers a group of statuses.
+  const tabStatuses: Record<typeof activeTab, AppointmentStatus[]> = {
+    UPCOMING: ['BOOKED', 'CONFIRMED', 'IN_PROGRESS'],
+    COMPLETED: ['COMPLETED', 'NO_SHOW', 'EXPIRED'],
+    CANCELLED: ['CANCELLED'],
+  };
 
   const { data: response, isLoading, isError, refetch } = useQuery({
-    queryKey: ['appointments', activeTab],
-    queryFn: () => appointmentApi.getAppointments(statusFilter),
+    queryKey: ['appointments', 'ALL'],
+    queryFn: () => appointmentApi.getAppointments(),
   });
 
-  const appointments = response?.data || [];
+  const minutesOf = (time?: string) => {
+    const m = /^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i.exec((time ?? '').trim());
+    if (!m) return 0;
+    let hours = Number(m[1]) % (m[3] ? 12 : 24);
+    if (m[3]?.toUpperCase() === 'PM') hours += 12;
+    return hours * 60 + Number(m[2]);
+  };
+  const byStart = (a: Appointment) => (Date.parse(a.appointmentDate) || 0) + minutesOf(a.appointmentTime) * 60_000;
+  const appointments = (response?.data || [])
+    .filter((apt) => tabStatuses[activeTab].includes(apt.status))
+    .sort((a, b) => (activeTab === 'UPCOMING' ? byStart(a) - byStart(b) : byStart(b) - byStart(a)));
   const [validationError, setValidationError] = useState<string | null>(null);
   const { data: doctorResponse, isLoading: loadingSlots, error: slotError } = useQuery({
     queryKey: ['doctor', rescheduleApt?.doctorId],

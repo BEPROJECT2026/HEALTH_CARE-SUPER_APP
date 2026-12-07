@@ -2,6 +2,7 @@ import React from 'react';
 import { Droplet, MapPin, Phone, Clock, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { BloodBank } from '../../types';
 import { Card } from '../common/Card';
+import { distanceLabel } from '../../lib/display';
 import { StatusBadge } from '../common/StatusBadge';
 import { Badge } from '../common/Badge';
 
@@ -23,7 +24,7 @@ export const BloodBankCard: React.FC<BloodBankCardProps> = ({
           <div className="flex items-center gap-2">
             <span className="flex items-center gap-1 text-xs font-bold text-teal-700 bg-teal-50 px-2 py-0.5 rounded">
               <MapPin className="w-3 h-3 text-teal-600" />
-              {bloodBank.distanceKm} km away
+              {distanceLabel(bloodBank.distanceKm)}
             </span>
             {bloodBank.isOpen24x7 && (
               <span className="flex items-center gap-1 text-xs font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">

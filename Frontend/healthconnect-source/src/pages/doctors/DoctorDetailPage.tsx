@@ -15,6 +15,7 @@ import {
   CheckCircle2,
   ShieldCheck,
 } from 'lucide-react';
+import { ratingLabel } from '../../lib/display';
 import { doctorApi } from '../../api/doctorApi';
 import { Card } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
@@ -78,7 +79,7 @@ export const DoctorDetailPage: React.FC = () => {
               <div className="flex items-center gap-3 pt-1">
                 <div className="flex items-center gap-1 text-xs font-bold text-amber-700 dark:text-amber-500 bg-amber-50 dark:bg-amber-900/20 px-2.5 py-0.5 rounded-md transition-colors">
                   <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500 dark:text-amber-400" />
-                  <span>{doctor.rating}</span>
+                  <span>{ratingLabel(doctor.rating)}</span>
                   <span className="text-slate-400 dark:text-slate-500 font-normal">({doctor.reviewCount} verified reviews)</span>
                 </div>
                 <span className="text-xs text-emerald-700 dark:text-emerald-500 font-semibold flex items-center gap-1 transition-colors">

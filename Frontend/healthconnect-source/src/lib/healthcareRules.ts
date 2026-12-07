@@ -1,3 +1,4 @@
+import { compareNullableAsc, compareNullableDesc } from './display';
 import type { BloodBank, CartItem, DiagnosticBooking, DiagnosticCenter, DiagnosticTest, Hospital, MedicalRecord, Medicine, OrderStatus } from '../types';
 import { validateBooking, validateCheckout } from './frontend';
 
@@ -62,16 +63,16 @@ export interface HospitalFilters { search?: string; emergencyOnly?: boolean; icu
 export function selectHospitals(hospitals: Hospital[], filters: HospitalFilters = {}) {
   const query = filters.search?.trim().toLowerCase() ?? '';
   return hospitals.filter(hospital => (!query || [hospital.name, hospital.address, ...hospital.specializations].some(value => value.toLowerCase().includes(query))) &&
-    (!filters.emergencyOnly || hospital.hasEmergency) && (!filters.icuOnly || (hospital.hasICU && hospital.bedAvailability.icuAvailable > 0)) &&
-    (filters.maxDistance === undefined || hospital.distanceKm <= filters.maxDistance))
-    .sort((a, b) => filters.sort === 'RATING' ? b.rating - a.rating || a.distanceKm - b.distanceKm : a.distanceKm - b.distanceKm);
+    (!filters.emergencyOnly || hospital.hasEmergency) && (!filters.icuOnly || (hospital.hasICU && (hospital.bedAvailability?.icuAvailable ?? 0) > 0)) &&
+    (filters.maxDistance === undefined || (hospital.distanceKm != null && hospital.distanceKm <= filters.maxDistance)))
+    .sort((a, b) => filters.sort === 'RATING' ? compareNullableDesc(a.rating, b.rating) || compareNullableAsc(a.distanceKm, b.distanceKm) : compareNullableAsc(a.distanceKm, b.distanceKm));
 }
 
 export interface BloodBankFilters { search?: string; bloodGroup?: string; openOnly?: boolean; maxDistance?: number; }
 export function selectBloodBanks(banks: BloodBank[], filters: BloodBankFilters = {}) {
   const query = filters.search?.trim().toLowerCase() ?? '';
   return banks.filter(bank => (!query || [bank.name, bank.address].some(value => value.toLowerCase().includes(query))) &&
-    (!filters.openOnly || bank.isOpen24x7) && (filters.maxDistance === undefined || bank.distanceKm <= filters.maxDistance) &&
+    (!filters.openOnly || bank.isOpen24x7) && (filters.maxDistance === undefined || (bank.distanceKm != null && bank.distanceKm <= filters.maxDistance)) &&
     (!filters.bloodGroup || filters.bloodGroup === 'ALL' || bank.inventory.some(item => item.bloodGroup === filters.bloodGroup && item.unitsAvailable > 0 && item.status !== 'UNAVAILABLE')))
-    .sort((a, b) => a.distanceKm - b.distanceKm);
+    .sort((a, b) => compareNullableAsc(a.distanceKm, b.distanceKm));
 }

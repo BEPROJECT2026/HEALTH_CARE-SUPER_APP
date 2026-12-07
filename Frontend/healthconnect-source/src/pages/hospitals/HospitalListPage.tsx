@@ -26,9 +26,11 @@ export const HospitalListPage: React.FC = () => {
   const hospitals = selectHospitals(response?.data || [], { search, emergencyOnly, icuOnly, sort, maxDistance: distance === 'ALL' ? undefined : Number(distance) });
 
   // Aggregated real-time bed statistics
-  const totalIcuAvailable = hospitals.reduce((acc, h) => acc + h.bedAvailability.icuAvailable, 0);
-  const totalEmergencyAvailable = hospitals.reduce(
-    (acc, h) => acc + h.bedAvailability.emergencyAvailable,
+  // bedAvailability is null until a hospital reports counts, so only sum the ones that did.
+  const reporting = hospitals.filter((h) => h.bedAvailability != null);
+  const totalIcuAvailable = reporting.reduce((acc, h) => acc + (h.bedAvailability?.icuAvailable ?? 0), 0);
+  const totalEmergencyAvailable = reporting.reduce(
+    (acc, h) => acc + (h.bedAvailability?.emergencyAvailable ?? 0),
     0
   );
 
