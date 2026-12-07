@@ -41,6 +41,8 @@ import { SettingsPage } from '../pages/settings/SettingsPage';
 
 // New Features
 import { NfcCardPage } from '../pages/nfc/NfcCardPage';
+import { AssistantPage } from '../pages/assistant/AssistantPage';
+import { AdminDashboardPage } from '../pages/admin/AdminDashboardPage';
 import { ConsentManagementPage } from '../pages/consent/ConsentManagementPage';
 import { InsuranceDashboardPage } from '../pages/insurance/InsuranceDashboardPage';
 import { InsuranceDetailsPage } from '../pages/insurance/InsuranceDetailsPage';
@@ -72,6 +74,13 @@ const ProviderRoute: React.FC<{ children: React.ReactNode }> = ({ children }) =>
   if (!isProviderRole(role)) {
     return <Navigate to={homeForRole(role)} replace />;
   }
+  return <>{children}</>;
+};
+
+// Admin-only pages inside the provider layout
+const AdminOnly: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { role } = useAuth();
+  if (role !== 'ADMIN') return <Navigate to={homeForRole(role)} replace />;
   return <>{children}</>;
 };
 
@@ -129,6 +138,7 @@ export const AppRoutes: React.FC = () => {
         <Route path="appointments" element={<AppointmentListPage />} />
         <Route path="appointments/:id" element={<AppointmentDetailPage />} />
         <Route path="nfc" element={<NfcCardPage />} />
+        <Route path="assistant" element={<AssistantPage />} />
         <Route path="progress" element={<PhaseProgressPage />} />
         <Route path="compare" element={<EmergencyComparisonPage />} />
         <Route path="compare/services" element={<ServicesComparisonPage />} />
@@ -162,6 +172,7 @@ export const AppRoutes: React.FC = () => {
       >
         <Route index element={<Navigate to="/provider/dashboard" replace />} />
         <Route path="dashboard" element={<ProviderWorkspacePage />} />
+        <Route path="admin" element={<AdminOnly><AdminDashboardPage /></AdminOnly>} />
         <Route path="patients" element={<ProviderWorkspacePage view="patients" />} />
         <Route path="progress" element={<PhaseProgressPage />} />
         <Route path="appointments/:id" element={<ProviderWorkspacePage view="appointments" />} />

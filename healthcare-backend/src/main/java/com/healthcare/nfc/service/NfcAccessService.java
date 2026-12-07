@@ -264,8 +264,10 @@ public class NfcAccessService {
                 .filter(c -> c.effectiveStatus(now) == ConsentStatus.GRANTED)
                 .filter(c -> c.getRevokedAt() == null)
                 .filter(c -> c.getProviderUser() == null || c.getProviderUser().getId().equals(providerUserId))
-                // Prefer a clinician-specific consent over a facility-wide one.
-                .min(Comparator.comparing(c -> c.getProviderUser() == null ? 1 : 0))
+                // Prefer a clinician-specific consent over a facility-wide one; among equals, the most
+                // recent consent wins (the patient's latest decision), not whichever row the DB returns first.
+                .min(Comparator.comparing((Consent c) -> c.getProviderUser() == null ? 1 : 0)
+                        .thenComparing(Consent::getId, Comparator.reverseOrder()))
                 .orElse(null);
     }
 

@@ -1,0 +1,116 @@
+{
+  "info": {
+    "name": "HealthConnect API - smoke and security checks",
+    "description": "Checks that run without a Firebase sign-in: health probes, OpenAPI contract, and that protected routes refuse missing or invalid tokens. Set baseUrl to the running backend.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [{ "key": "baseUrl", "value": "http://localhost:8080" }],
+  "item": [
+    {
+      "name": "Health",
+      "item": [
+        {
+          "name": "GET /actuator/health",
+          "request": { "method": "GET", "url": "{{baseUrl}}/actuator/health" },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('status 200', () => pm.response.to.have.status(200));",
+            "pm.test('status is UP', () => pm.expect(pm.response.json().status).to.eql('UP'));"
+          ] } }]
+        },
+        {
+          "name": "GET /actuator/health/liveness",
+          "request": { "method": "GET", "url": "{{baseUrl}}/actuator/health/liveness" },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('liveness UP', () => pm.expect(pm.response.json().status).to.eql('UP'));"
+          ] } }]
+        },
+        {
+          "name": "GET /actuator/health/readiness",
+          "request": { "method": "GET", "url": "{{baseUrl}}/actuator/health/readiness" },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('readiness UP', () => pm.expect(pm.response.json().status).to.eql('UP'));"
+          ] } }]
+        }
+      ]
+    },
+    {
+      "name": "OpenAPI contract",
+      "item": [
+        {
+          "name": "GET /v3/api-docs",
+          "request": { "method": "GET", "url": "{{baseUrl}}/v3/api-docs" },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "const d = pm.response.json();",
+            "pm.test('status 200', () => pm.response.to.have.status(200));",
+            "pm.test('title is HealthConnect API', () => pm.expect(d.info.title).to.eql('HealthConnect API'));",
+            "pm.test('documents appointment booking', () => pm.expect(d.paths).to.have.property('/api/v1/appointments'));",
+            "pm.test('documents emergency SOS', () => pm.expect(d.paths).to.have.property('/api/v1/emergency/sos'));",
+            "pm.test('declares bearer auth', () => pm.expect(JSON.stringify(d.components.securitySchemes)).to.include('bearer'));"
+          ] } }]
+        }
+      ]
+    },
+    {
+      "name": "Security",
+      "item": [
+        {
+          "name": "GET /api/v1/hospitals without token",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/hospitals" },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('401 Unauthorized', () => pm.response.to.have.status(401));",
+            "pm.test('error envelope', () => { const b = pm.response.json(); pm.expect(b.success).to.eql(false); pm.expect(b.error.code).to.be.a('string'); });"
+          ] } }]
+        },
+        {
+          "name": "GET /api/v1/users/me with invalid token",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/users/me", "header": [{ "key": "Authorization", "value": "Bearer not-a-real-token" }] },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('401 Unauthorized', () => pm.response.to.have.status(401));",
+            "pm.test('no data leaked', () => pm.expect(pm.response.json().data).to.be.oneOf([undefined, null]));"
+          ] } }]
+        },
+        {
+          "name": "POST /api/v1/appointments without token",
+          "request": { "method": "POST", "url": "{{baseUrl}}/api/v1/appointments", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{}" } },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('401 Unauthorized', () => pm.response.to.have.status(401));"
+          ] } }]
+        },
+        {
+          "name": "GET /api/v1/admin/hospitals with malformed header",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/admin/hospitals", "header": [{ "key": "Authorization", "value": "Basic abc" }] },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('401 Unauthorized', () => pm.response.to.have.status(401));"
+          ] } }]
+        },
+        {
+          "name": "POST /api/v1/emergency/sos without token",
+          "request": { "method": "POST", "url": "{{baseUrl}}/api/v1/emergency/sos", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{}" } },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('401 Unauthorized', () => pm.response.to.have.status(401));"
+          ] } }]
+        },
+        {
+          "name": "CORS preflight from web client origin",
+          "request": { "method": "OPTIONS", "url": "{{baseUrl}}/api/v1/hospitals", "header": [
+            { "key": "Origin", "value": "http://localhost:5173" },
+            { "key": "Access-Control-Request-Method", "value": "GET" }
+          ] },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('origin allowed', () => pm.expect(pm.response.headers.get('Access-Control-Allow-Origin')).to.eql('http://localhost:5173'));"
+          ] } }]
+        },
+        {
+          "name": "CORS preflight from unknown origin",
+          "request": { "method": "OPTIONS", "url": "{{baseUrl}}/api/v1/hospitals", "header": [
+            { "key": "Origin", "value": "https://evil.example" },
+            { "key": "Access-Control-Request-Method", "value": "GET" }
+          ] },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('origin refused', () => pm.expect(pm.response.headers.get('Access-Control-Allow-Origin')).to.be.undefined);"
+          ] } }]
+        }
+      ]
+    }
+  ]
+}

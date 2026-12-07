@@ -13,7 +13,8 @@ import {
   Menu,
   X,
   Scan,
-  Users
+  Users,
+  ShieldAlert
 } from 'lucide-react';
 import { isDemoMode } from '../lib/demo';
 import { useAuth } from '../auth/AuthContext';
@@ -26,6 +27,7 @@ export const ProviderLayout: React.FC = () => {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   const navigationItems = [
+    ...(user?.role === 'ADMIN' ? [{ name: 'Admin', path: '/provider/admin', icon: ShieldAlert }] : []),
     { name: 'Dashboard', path: '/provider/dashboard', icon: Activity },
     { name: 'Patients', path: '/provider/patients', icon: Users },
     { name: 'NFC Scanner', path: '/provider/nfc-scanner', icon: Scan },

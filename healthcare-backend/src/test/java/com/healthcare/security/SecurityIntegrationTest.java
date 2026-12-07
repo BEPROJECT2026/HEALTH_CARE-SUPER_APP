@@ -1,5 +1,7 @@
 package com.healthcare.security;
 
+import org.springframework.test.context.ActiveProfiles;
+
 import com.healthcare.common.exception.UnauthorizedException;
 import com.healthcare.patient.repository.PatientRepository;
 import com.healthcare.security.firebase.FirebaseTokenVerifier;
@@ -29,6 +31,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Authentication and authorization behaviour through the real filter chain (H2 database,
  * Firebase verification mocked at the verifier boundary).
  */
+@ActiveProfiles("test")
 @SpringBootTest(properties = {
         "app.security.bootstrap-admin-uids=bootstrap-admin-uid",
         "app.cors.allowed-origins=http://localhost:5173"

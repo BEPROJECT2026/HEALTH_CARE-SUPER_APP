@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import {
+  Bot,
   Activity,
   UserCheck,
   Calendar,
@@ -54,6 +55,7 @@ export const AppLayout: React.FC = () => {
 
   const navigationItems = [
     { name: 'Dashboard', path: '/app/dashboard', icon: Activity },
+    { name: 'Assistant', path: '/app/assistant', icon: Bot },
     { name: 'Doctors', path: '/app/doctors', icon: UserCheck },
     { name: 'Appointments', path: '/app/appointments', icon: Calendar },
     { name: 'NFC Card', path: '/app/nfc', icon: MonitorSmartphone },

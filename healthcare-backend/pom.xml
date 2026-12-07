@@ -20,7 +20,7 @@
 
     <properties>
         <java.version>21</java.version>
-        <springdoc.version>2.5.0</springdoc.version>
+        <springdoc.version>2.7.0</springdoc.version>
         <firebase.version>9.3.0</firebase.version>
         <lombok.version>1.18.48</lombok.version>
     </properties>

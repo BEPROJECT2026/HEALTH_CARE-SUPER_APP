@@ -2,7 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Card } from '../common/Card';
 import { Button } from '../common/Button';
 import { Modal } from '../common/Modal';
-import { readInsuranceDocument, removeInsuranceDocument, uploadInsuranceDocument } from '../../lib/insuranceDemo';
+import { readInsuranceDocument, removeInsuranceDocument, uploadInsuranceDocument } from '../../lib/insuranceStore';
+import { isDemoMode } from '../../lib/demo';
 import type { DocumentKind, InsuranceDocument } from '../../lib/insuranceDemo';
 
 export function InsuranceDocuments({ kind, parentId, documents, editable = true }: {
@@ -26,15 +27,15 @@ export function InsuranceDocuments({ kind, parentId, documents, editable = true 
     const file = input.current?.files?.[0];
     if (!file) throw new Error('Choose a PDF, JPG, or PNG file to attach.');
     await uploadInsuranceDocument(kind, parentId, file);
-    if (mounted.current) { setNotice('Document saved in this demo browser.'); if (input.current) input.current.value = ''; }
+    if (mounted.current) { setNotice(isDemoMode ? 'Document saved in this demo browser.' : 'Document uploaded.'); if (input.current) input.current.value = ''; }
   });
   const view = (id: string) => run(async () => {
-    const { document, blob } = await readInsuranceDocument(kind, parentId, id);
+    const { document, blob } = await readInsuranceDocument(kind, parentId, id, documents);
     if (!mounted.current) return;
     setPreview({ id: document.id, url: URL.createObjectURL(blob), name: document.name, type: document.type });
   });
   const download = (id: string) => run(async () => {
-    const { document, blob } = await readInsuranceDocument(kind, parentId, id);
+    const { document, blob } = await readInsuranceDocument(kind, parentId, id, documents);
     if (!mounted.current) return;
     const url = URL.createObjectURL(blob);
     const anchor = window.document.createElement('a');
@@ -43,12 +44,12 @@ export function InsuranceDocuments({ kind, parentId, documents, editable = true 
     setNotice('Download started.');
   });
   const remove = (id: string) => {
-    if (!confirm('Remove this document from the demo?')) return;
+    if (!confirm(isDemoMode ? 'Remove this document from the demo?' : 'Remove this document?')) return;
     run(async () => { await removeInsuranceDocument(kind, parentId, id); if (mounted.current) setNotice('Document removed.'); });
   };
   return <Card className="p-5 space-y-4">
     <h2 className="text-lg font-bold">{kind === 'policy' ? 'Policy Documents' : 'Claim Documents'}</h2>
-    <p className="text-xs text-slate-500">PDF, JPG or PNG up to 10 MB. Files stay in this browser and are not sent to an insurer.</p>
+    <p className="text-xs text-slate-500">PDF, JPG or PNG up to 10 MB. {isDemoMode ? 'Files stay in this browser and are not sent to an insurer.' : 'Files are stored privately with your account and are not sent to an insurer.'}</p>
     {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
     {notice && <p role="status" className="text-sm text-teal-700">{notice}</p>}
     {editable && <div className="flex flex-col sm:flex-row sm:items-end gap-3">

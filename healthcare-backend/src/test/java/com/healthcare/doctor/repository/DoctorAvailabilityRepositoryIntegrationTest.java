@@ -1,5 +1,7 @@
 package com.healthcare.doctor.repository;
 
+import org.springframework.test.context.ActiveProfiles;
+
 import com.healthcare.config.JpaAuditingConfig;
 import com.healthcare.doctor.entity.Doctor;
 import com.healthcare.doctor.entity.DoctorAvailability;
@@ -17,6 +19,7 @@ import java.time.LocalTime;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+@ActiveProfiles("test")
 @DataJpaTest
 @AutoConfigureTestDatabase(
         replace = AutoConfigureTestDatabase.Replace.NONE

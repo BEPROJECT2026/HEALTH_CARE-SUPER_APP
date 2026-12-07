@@ -73,7 +73,8 @@ public class FirebaseConfig {
             return new ByteArrayInputStream(credentialsJson.getBytes(StandardCharsets.UTF_8));
         }
         if (StringUtils.hasText(credentialsPath)) {
-            return new FileInputStream(credentialsPath);
+            // Trim: stray spaces after the path in .env would otherwise make the file "not found".
+            return new FileInputStream(credentialsPath.trim());
         }
         return null;
     }

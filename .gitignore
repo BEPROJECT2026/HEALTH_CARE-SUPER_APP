@@ -59,3 +59,7 @@ Thumbs.db
 # Misc
 maven.zip
 apache-maven-3.9.6/
+
+# Uploaded private files from local backend runs (medical records, insurance documents)
+data/
+healthcare-backend/data/

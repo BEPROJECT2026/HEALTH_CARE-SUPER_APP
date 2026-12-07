@@ -1,7 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Button } from '../common/Button';
 import { Input } from '../common/Input';
-import { savePolicy, saveClaim, calendarDate } from '../../lib/insuranceDemo';
+import { calendarDate } from '../../lib/insuranceDemo';
+import { savePolicy, saveClaim, policyIdentifiers } from '../../lib/insuranceStore';
+import { isDemoMode } from '../../lib/demo';
 import type { InsurancePolicy, InsuranceClaim, Currency, PolicyStatus } from '../../lib/insuranceRules';
 
 const fieldClass = 'block w-full mt-2 p-2.5 text-sm border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900';
@@ -17,18 +19,23 @@ export function PolicyForm({ policy, onSaved }: { policy?: InsurancePolicy; onSa
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const change = (field: string, value: string) => setForm(current => ({ ...current, [field]: value }));
-  const submit = (event: React.FormEvent) => {
+  useEffect(() => {
+    if (!policy || isDemoMode) return;
+    policyIdentifiers(policy).then(ids => setForm(current => ({ ...current, ...ids })))
+      .catch(failure => setError(failure instanceof Error ? failure.message : 'Could not load the policy identifiers.'));
+  }, [policy?.id]);
+  const submit = async (event: React.FormEvent) => {
     event.preventDefault(); if (busy) return;
     setBusy(true); setError('');
     try {
-      const saved = savePolicy({ ...form, coverage: Number(form.coverage),
+      const saved = await savePolicy({ ...form, coverage: Number(form.coverage),
         coverageNotes: policy && !policy.coverages.some(item => item.name === 'Patient-entered coverage notes') && form.coverageNotes === initialNotes ? undefined : form.coverageNotes }, policy?.id);
       onSaved(saved);
     } catch (failure) { setError(failure instanceof Error ? failure.message : 'Policy was not saved.'); }
     finally { setBusy(false); }
   };
   return <form onSubmit={submit} className="space-y-4 max-h-[65vh] overflow-y-auto pr-1">
-    <p className="text-xs text-slate-500">Use sample information. This demo does not verify or link an insurer account.</p>
+    <p className="text-xs text-slate-500">{isDemoMode ? 'Use sample information. This demo does not verify or link an insurer account.' : 'Your policy is saved to your account. It is not verified with the insurer.'}</p>
     {error && <p role="alert" className="p-3 rounded-xl bg-rose-50 text-rose-800 text-sm">{error}</p>}
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
       <Input label="Insurance Provider" required maxLength={120} value={form.provider} onChange={event => change('provider', event.target.value)} />
@@ -67,15 +74,15 @@ export function ClaimForm({ policies, claim, onSaved }: { policies: InsurancePol
   const [busy, setBusy] = useState(false);
   const change = (field: string, value: string) => setForm(current => ({ ...current, [field]: value }));
   const selected = policies.find(policy => policy.id === form.policyId);
-  const submit = (event: React.FormEvent) => {
+  const submit = async (event: React.FormEvent) => {
     event.preventDefault(); if (busy) return;
     setBusy(true); setError('');
-    try { onSaved(saveClaim({ ...form, amount: Number(form.amount) }, claim?.id)); }
+    try { onSaved(await saveClaim({ ...form, amount: Number(form.amount) }, claim?.id)); }
     catch (failure) { setError(failure instanceof Error ? failure.message : 'Draft was not saved.'); }
     finally { setBusy(false); }
   };
   return <form onSubmit={submit} className="space-y-4 max-h-[65vh] overflow-y-auto pr-1">
-    <p className="text-xs text-slate-500">Save a draft, attach supporting documents, then submit it to the demo workflow.</p>
+    <p className="text-xs text-slate-500">{isDemoMode ? 'Save a draft, attach supporting documents, then submit it to the demo workflow.' : 'Save a draft, attach supporting documents, then submit it for review.'}</p>
     {error && <p role="alert" className="p-3 rounded-xl bg-rose-50 text-rose-800 text-sm">{error}</p>}
     <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">Claim Policy
       <select aria-label="Claim Policy" className={fieldClass} required value={form.policyId} onChange={event => setForm(current => ({ ...current, policyId: event.target.value, amount: '' }))}>

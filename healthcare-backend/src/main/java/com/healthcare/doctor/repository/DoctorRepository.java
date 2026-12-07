@@ -2,6 +2,7 @@ package com.healthcare.doctor.repository;
 
 import com.healthcare.doctor.entity.Doctor;
 import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -12,10 +13,19 @@ import java.util.Optional;
 
 public interface DoctorRepository extends JpaRepository<Doctor, Long> {
 
+    // Responses are built after the transaction ends (open-in-view is off), so load the user
+    // and hospital with the doctor. Without this, DoctorResponse.from fails with a
+    // LazyInitializationException (500 on GET/PATCH /doctor/profile and /doctor/hospital/{id}).
+    @Override
+    @EntityGraph(attributePaths = {"user", "hospital"})
+    Optional<Doctor> findById(Long id);
+
+    @EntityGraph(attributePaths = {"user", "hospital"})
     Optional<Doctor> findByUserId(Long userId);
 
     Optional<Doctor> findByLicenseNumber(String licenseNumber);
 
+    @EntityGraph(attributePaths = {"user", "hospital"})
     List<Doctor> findByHospitalId(Long hospitalId);
 
     /** Doctors visible in the patient directory: active DOCTOR account at an active, verified hospital. */
